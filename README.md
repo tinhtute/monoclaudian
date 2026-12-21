@@ -40,7 +40,7 @@ General-purpose skills that the monoharness SDLC workflow does not use. Each liv
 | `create-cli` | Designs CLI interfaces and a framework and shipping roadmap |
 | `tldraw-diagram` | Draws architecture or workflow diagrams on tldraw.com boards through the tldraw MCP, falls back to the tldraw offline app when the MCP is missing or the repo is private, and exports PNGs |
 | `turbo-mono-platform` | Scaffolds and reviews Turborepo full-stack TypeScript monorepos |
-| `pareto` | Applies the Pareto 80/20 principle to research, learning, triage, problem solving, and content: extracts the must-know facts, ranks units by measurable weight, and turns the vital few into a quick plan and first action |
+| `pareto` | Maps a topic's signal (settled, current, emerging), who to follow, and the vital few facts, then turns them into a quick plan; also applies the 80/20 principle to triage, problem solving, and content |
 
 `evals/` is the eval set for the `write` skill: each `evals/NN-*/prompt.md` loads `skills/write` and its `graders/` score the result.
 
