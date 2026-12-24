@@ -12,6 +12,7 @@ High-level topology only: the main components and how they connect. One idea per
   - dot: `{op:'add', kind:'ellipse', id:'<b>_d', at:{x:48,y:y+30}, w:16, h:16, color:<role>, fill:'fill', dash:'solid', size:'s'}`
   - label: `{op:'add', kind:'label', id:'<b>_t', at:{x:74,y:y+18}, text, size:'m'}`
 - Keep the left 200px clear for band labels.
+- Place the band's first card at `y+90` or lower. The label sits at `y+18` and is up to 32px tall, so it ends at `y+50`; a card at `y+40` is overlapped by any label wider than about 200px. A long band name over a card at `y+40` is the most common way this style breaks, and the overlap is small enough to read as a rendering glitch rather than a layout bug.
 - Pad the export 32px on every side with two invisible rules, since the screenshot crops tight to the shapes:
   - first op: `{op:'path', id:'margin_top', points:[{x:8,y:-12},{x:72+W,y:-12}], color:'white', dash:'solid', size:'s'}`
   - last op: `{op:'path', id:'margin', points:[{x:8,y:<lowest card bottom + 32>},{x:72+W,y:<same>}], color:'white', dash:'solid', size:'s'}`
@@ -23,7 +24,7 @@ High-level topology only: the main components and how they connect. One idea per
   - `align:'start'` (with `at`) left-aligns the text. Vertical alignment has no op and stays middle, so text reads top-aligned only when it fills the card: give cards in one row the same line count, padding a short card with a trailing `\n`.
   - Width fits the longest line without wrapping (≈13px per char at size `m`); height ≈ 50 + 25 per line.
 - Pill tag straddling the card's top border, left-aligned, as three ops:
-  - oval: a closed path tracing a stadium (straight sides, round ends): `{op:'path', id:'<id>_tag', points:<stadium>, closed:true, fill:'solid', color:<role>, dash:'solid', size:'s'}`, box `x+12, y-16`, `w = tag.length*10 + 40`, `h = 30`. Trace it as two half circles of radius 15, 11 points each; `assets/architecture.ops.json` has every pill's points. Not `kind:'ellipse'`: its pointed ends clip longer tags, and apply_ops has no oval geo.
+  - oval: a closed path tracing a stadium (straight sides, round ends): `{op:'path', id:'<id>_tag', points:<stadium>, closed:true, fill:'solid', color:<role>, dash:'solid', size:'s'}`. Geometry, exactly: radius 15, centre line `y-1`, **left arc centre `x+27`**, **right arc centre `x+12+w`**, 11 points per half circle clockwise from the top of the right arc. The drawn box is `x+12 .. x+12+w` by `y-16 .. y+14`. Putting the left centre at `x+12` instead of `x+27` shifts every pill 15px left of its card once it is rendered; it looks deliberate and it is wrong. `w = 10 * ('● ' + tag).length + 20`, never below 60. `assets/architecture.ops.json` has every pill's points. Not `kind:'ellipse'`: its pointed ends clip longer tags, and apply_ops has no oval geo.
   - text: `{op:'add', kind:'label', id:'<id>_tagt', at:{x:x+24,y:y-14}, text:'● '+tag, color:<role>, size:'s'}`
   - scale: `{op:'resize', target:'<id>_tagt', scale:0.9}` right after the text.
   - Keep the text out of the oval: a geo shape grows to fit its own label (≈56px at size `s`).

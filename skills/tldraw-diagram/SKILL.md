@@ -68,17 +68,45 @@ Use it when no `tldraw` MCP tools are connected on this machine, or when workflo
 1. Check the app: `~/Library/Application Support/tldraw/server.json` must exist. If it does not, ask the user to open the tldraw app, then stop.
 2. Build the ops file as in workflow steps 2–3. The interpreter runs `add` (label, box, ellipse) with `at`, `path` (an open path of at most 9 points becomes a line; a closed path becomes an oval over its bounds, which is the light-pill pill), `resize` with `scale`, `connect` and `remove`; any other op stops the run with its index.
 3. Draw: `scripts/tl.sh draw <diagram>.tldraw <ops.json>`. It creates the file if missing or opens an existing one in the app, replaces the shapes whose ids are in the ops file, and prints `{success, error, n, applied, lints}`. It exits non-zero when `success` is false, and `error` names the failing op's index; `applied` must equal the op count.
-4. Export: `scripts/tl.sh png <diagram>.tldraw <out.png> [maxpx]` (default 2000px on the longer side; the margin rules pad it), then read the PNG and fix the ops until the style's checks pass. Offline, arrow labels sit on the shaft, so a `beside it` check does not apply.
+4. Export: `scripts/tl.sh png <diagram>.tldraw <out.png> [maxpx]` (default 2000px on the longer side; the margin rules pad it), then read the PNG and fix the ops until the style's checks pass. Offline, arrow labels sit on the shaft, so a `beside it` check does not apply. Fix the routing first: `bash scripts/tl.sh exec <diagram>.tldraw scripts/check-connectors.js` names every arrow that crosses a card, which is stricter and faster than reading the PNG — see Connectors.
 5. Reply with the PNG path and the `.tldraw` path; cite the `.tldraw` path where the PNG is cited. When the MCP is available later, the same ops file redraws the diagram on a board.
 
 `scripts/tl.sh exec <file> <code.js>` runs editor code and `scripts/tl.sh search <code.js>` queries the editor API, for fixes the ops cannot express.
 
+## Connectors
+
+`apply_ops` has no routing fields, so every `connect` it draws is an `arc` with `bend: 0` bound at both cards' **centres**: a straight line, and a diagonal for any pair of cards that shares neither axis. Fix the routing after the draw, through the editor API, in one `tl.sh exec` call:
+
+```js
+editor.updateShape({ id: 'shape:arr_a_b', type: 'arrow', props: { kind: 'elbow' } }); // right angles
+editor.updateShape({ id: 'shape:arr_a_b', type: 'arrow', props: { kind: 'arc', bend: 40 } }); // an arc; the sign picks the side
+editor.updateShape({ id: 'shape:arr_a_b', type: 'arrow', props: { elbowMidPoint: 0.3 } }); // where an elbow turns, 0-1
+for (const b of editor.getBindingsFromShape('shape:arr_a_b', 'arrow')) {
+  editor.updateBinding({ id: b.id, type: 'arrow', props: { normalizedAnchor: { x: 0.5, y: 1 }, isPrecise: true, snap: 'edge' } });
+}
+```
+
+- `normalizedAnchor` picks the side a connector leaves or enters: `{0.5,0}` top centre, `{0.5,1}` bottom, `{1,0.5}` right, `{0,0.5}` left. The binding's own `terminal` prop says which end it is.
+- `isPrecise: true` makes the terminal point at that anchor. The default `false` points at the centre and ignores the anchor, which is why an untouched diagram always meets in the middle of a card.
+- `snap: 'edge'` is what an elbow uses while it routes. An `arc` ignores it.
+- One style per diagram. **Elbow** for architecture, flowcharts and anything a reader has to trace: it never draws a diagonal and it moves to a neighbouring lane instead of running along another connector. **Arc** for a softer hand-drawn look where the bend is decoration. Either way, a diagonal between two cards that share neither axis is the thing to avoid.
+
+Then check the routing without looking at the PNG. `scripts/check-connectors.js` reads the geometry each arrow actually draws:
+
+```sh
+bash scripts/tl.sh exec <diagram>.tldraw scripts/check-connectors.js
+```
+
+It prints one line per arrow — `kind`, `bend`, `vertices` (2 is straight, a curve samples to ~10-60), `diagonals` (must be 0 for an elbow; ignore it for an arc) — and `through`, the id of any card the arrow passes through that it is not bound to. The checker uses page-space segments and axis-aligned bounds of geo and note shapes at least 80 × 40, ignoring the outer 2 units. Rotated cards can produce false positives. A clean diagram prints `through=none` on every line. Fix coordinates and bends until it does instead of judging by eye: an arrow that crosses a card looks fine at one zoom and wrong at another.
+
 ## Notes
 
-- apply_ops has no font, arrow bend, elbow routing, anchor, vertical text alignment or oval geo: arrows bind to card borders and route straight, so place cards so arrows do not cross. The style works around the rest (`align:'start'`, stadium paths, `resize` scale for text).
+- apply_ops has no routing fields: every arrow it draws is an `arc` with `bend: 0` bound at both centres, so it runs straight and diagonally. Fix routing afterwards through the editor API — see Connectors. apply_ops has no font, anchor or vertical text alignment either; the style works around those (`align:'start'`, stadium paths, `resize` scale for text).
 - `connect` with an existing arrow id replaces that arrow, so restyling an edge needs no remove.
 - A box sizes to its text unless given `w`/`h`; put the card's words in the box's own `text` with `\n` breaks, not in labels laid over it.
 - A user style change (colors, pill size) updates that style's file and `assets/architecture.ops.json`; a new look gets its own `styles/<name>.md`.
+- **Save after editing.** In a local document, call `await helpers.saveDoc()` after the last mutation in your `tl.sh exec` script. The PNG export reads the live editor and cannot confirm that the file was saved. Keep the script beside the diagram so you can reapply it after a fresh draw.
+- **Fonts.** A new text shape gets `font: 'draw'` (Shantell Sans, a handwriting face). `editor.updateShape({ id, type, props: { font: 'sans' } })` switches one shape to the sans face — worth doing in a loop over shapes whose `props.font` is set when the labels are not plain ASCII, since the draw face is not guaranteed to carry another script's diacritics. Switching every shape is one call and is easy to undo.
 
 ## Examples
 
