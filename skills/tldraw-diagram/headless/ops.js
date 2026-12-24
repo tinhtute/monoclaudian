@@ -1,12 +1,8 @@
-// Runs an apply_ops "ops" array (the tldraw MCP batch format) in tldraw offline, so one ops file
-// draws on both backends. Prepended by tl.sh: const OPS = [...];
+// Run the portable MCP ops subset in a fresh headless editor.
 // Supported: add (label, box, ellipse) with at; path (open: line, at most 9 points; closed: an oval
 // over its bounds, the light-pill pill); resize with scale; connect; remove. Anything else throws.
-// A redraw removes only this ops file's own ids, never other shapes on the page.
-editor.deleteShapes(OPS.filter((o) => o.id).map((o) => 'shape:' + o.id).filter((t) => editor.getShape(t)));
 const rt = (t) => ({type: 'doc', content: String(t ?? '').split('\n').map((l) => ({type: 'paragraph', content: l ? [{type: 'text', text: l}] : []}))});
 const sid = (n) => 'shape:' + n;
-const results = [];
 for (const [i, o] of OPS.entries()) {
   const style = {color: o.color ?? 'black', size: o.size ?? 'm'};
   if (o.op === 'add' && o.kind === 'label') {
@@ -19,7 +15,7 @@ for (const [i, o] of OPS.entries()) {
     if (o.closed) {
       editor.createShape({id: sid(o.id), type: 'geo', x, y, props: {...style, geo: 'oval', w: Math.max(...xs) - x, h: Math.max(...ys) - y, fill: o.fill ?? 'none', dash: o.dash ?? 'draw'}});
     } else {
-      if (o.points.length > 9) throw new Error('ops[' + i + ']: an open path has at most 9 points offline');
+      if (o.points.length > 9) throw new Error('ops[' + i + ']: an open path has at most 9 points in headless mode');
       const pts = Object.fromEntries(o.points.map((p, k) => ['a' + (k + 1), {id: 'a' + (k + 1), index: 'a' + (k + 1), x: p.x - o.points[0].x, y: p.y - o.points[0].y}]));
       editor.createShape({id: sid(o.id), type: 'line', x: o.points[0].x, y: o.points[0].y, props: {...style, dash: o.dash ?? 'draw', points: pts}});
     }
@@ -36,12 +32,9 @@ for (const [i, o] of OPS.entries()) {
   } else if (o.op === 'remove') {
     editor.deleteShapes(o.targets.map(sid).filter((t) => editor.getShape(t)));
   } else {
-    throw new Error('ops[' + i + ']: ' + o.op + (o.kind ? '/' + o.kind : '') + ' is not supported offline');
+    throw new Error('ops[' + i + ']: ' + o.op + (o.kind ? '/' + o.kind : '') + ' is not supported in headless mode');
   }
-  results.push(o.id ?? o.op);
 }
 editor.updateInstanceState({isGridMode: false});
 editor.user.updateUserPreferences({colorScheme: 'light'});
 editor.zoomToFit();
-await helpers.saveDoc();
-return {n: editor.getCurrentPageShapeIds().size, applied: results.length, lints: helpers.getLints()};
