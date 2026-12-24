@@ -2,15 +2,18 @@
 // register.ts wires these into the engine hooks.
 
 // `rm` as a command word: start of line or after ; & | ( or sudo/xargs
-export const RM = /(^|[;&|(]\s*|\b(sudo|xargs)\s+)rm(\s|$)/m
-// Every `rm` command word becomes `trash` (trash-cli takes rm's -r/-f/-d/-i)
+const RM_WORD = String.raw`(^|[;&|(]\s*|\b(?:sudo|xargs)\s+)rm`
+export const RM = new RegExp(String.raw`${RM_WORD}(\s|$)`, 'm')
+// rm's leading flags and `--`: macOS /usr/bin/trash rejects -r/-f and reads `--` as a file name
+const RM_FLAGS = String.raw`(?:\s+-(?!-(?:\s|$))[\w=-]+(?=\s|$))*(?:\s+--(?=\s|$))?(?=\s|$)`
+// Every `rm` command word becomes `trash`, without its flags
 export const rmToTrash = (command: string): string =>
-  command.replace(new RegExp(RM.source, 'gm'), (_, pre: string, _cmd: string, post: string) => `${pre}trash${post}`)
+  command.replace(new RegExp(RM_WORD + RM_FLAGS, 'gm'), '$1trash')
 // `find ... -delete` / `-exec rm [-flags] ...` -> `-exec trash ...`
 const FIND = /(?<=(?:^|[;&|(]\s*|\b(?:sudo|xargs)\s+))find\b[^;&|\n]*/gm
 export const findToTrash = (command: string): string =>
   command.replace(FIND, seg => seg
-    .replace(/-exec\s+rm((?:\s+-\w+)*)\s/g, '-exec trash$1 ')
+    .replace(new RegExp(String.raw`-exec\s+rm${RM_FLAGS}`, 'g'), '-exec trash')
     .replace(/(^|\s)-delete(?=\s|$)/g, '$1-prune -exec trash {} +'))
 // `git push --force` / `-f` -> `--force-with-lease` (refuses to clobber commits you have not seen)
 const PUSH = /(?<=(?:^|[;&|(]\s*|\bsudo\s+))git\b[^;&|\n]*?\spush\b[^;&|\n]*/gm
@@ -49,7 +52,22 @@ export function privateUrl(raw: string): string | undefined {
   return undefined
 }
 
+// 4. Sub-agent dispatch (rules/swarm.md: explicit model; a harness role, not a generic agent)
+const AGENT_TOOL = /^(Agent|Task)$/
+const GENERIC_AGENT = new Set(['general-purpose', 'Explore'])
+const SWARM_RULE = 'rules/swarm.md and the work skill\'s work-swarm.md role table'
+
+function agentGuard(e: Record<string, unknown>): string | undefined {
+  const type = String(e.subagent_type ?? '') || 'general-purpose'
+  if (type === 'fork') return undefined
+  if (GENERIC_AGENT.has(type))
+    return `generic agent ${type}. Dispatch a role agent (scout, worker, engineer, verifier, architect, test-runner); web research → worker. See ${SWARM_RULE}.`
+  if (!e.model) return `${type} dispatch with no explicit \`model\`. Pass the role's model. See ${SWARM_RULE}.`
+  return undefined
+}
+
 export function guard(e: { tool: string } & Record<string, unknown>): string | undefined {
+  if (AGENT_TOOL.test(e.tool)) return agentGuard(e)
   const field = FILE_TOOLS[e.tool]
   if (field) {
     const path = String(e[field] ?? '').replace(/\\/g, '/')

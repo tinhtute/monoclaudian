@@ -3,7 +3,7 @@ import { test, expect } from 'claude-code/testing'
 test('rewrites rm to trash', async ($, on) => {
   let seen: string | undefined
   on('tool.call', { tool: 'Bash' }, (_$, e) => { seen = e.command; return { result: 'ran' } })
-  const cases = [['rm -rf build', 'trash -rf build'], ['cd x && rm a', 'cd x && trash a'], ['sudo rm f', 'sudo trash f']]
+  const cases = [['rm -rf build', 'trash build'], ['cd x && rm a', 'cd x && trash a'], ['sudo rm f', 'sudo trash f']]
   for (const [command, expected] of cases) {
     seen = undefined
     const r = await $.tool.call({ tool: 'Bash', command })
