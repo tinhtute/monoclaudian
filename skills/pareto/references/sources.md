@@ -21,6 +21,12 @@ Every figure this skill may quote, with origin and access date (2026-12-16). The
 | ~20% of agent-generated code reaching production by design; gates over hand-patching | [dev.to: Rejection pipelines](https://dev.to/matheuscamarques/the-8020-rule-of-ai-engineering-why-rejection-pipelines-make-agentic-systems-work-4obn), 2026-09-02 | medium (author's own metric) |
 | "we recommend finding the simplest solution possible, and only increasing complexity when needed" | [Anthropic: Building effective agents](https://www.anthropic.com/engineering/building-effective-agents), 2024-12-19 | high |
 
+## The concept's source
+
+| Claim | Source | Confidence |
+|---|---|---|
+| "Most of what gets said about a topic is repetition"; the settled/current/emerging split; relevance floor before scoring; dates from the source itself; frontier needs reach plus outlier; failed sources named, never aborting the sweep | [danielmiessler/lifeos Pareto](https://github.com/danielmiessler/lifeos/blob/main/LifeOS/install/skills/Pareto/SKILL.md), v1.0.1.0, accessed 2026-12-21 | high (primary) |
+
 ## Not verified
 
 - The unnamed 2024 tool-selection study, the Osmani/Stack Overflow figures, and the dev.to production ratio are secondhand; the originals were not opened.

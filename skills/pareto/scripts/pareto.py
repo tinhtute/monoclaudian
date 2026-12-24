@@ -12,6 +12,7 @@ measured ratio "top N% of items cover M% of weight".
 Options: `--cover 0.7` sets the target share; `--selftest` runs assertions.
 """
 import csv
+import math
 import sys
 
 COVER = 0.80
@@ -43,6 +44,10 @@ def load(text):
             weight = float(fields[-1])
         except ValueError:
             raise SystemExit(f"line {i}: weight {fields[-1]!r} is not a number")
+        if not math.isfinite(weight) or weight < 0:
+            raise SystemExit(
+                f"line {i}: weight {fields[-1]!r} must be a non-negative finite number"
+            )
         rows.append((item, weight))
     if not rows:
         raise SystemExit("no data rows after header")
@@ -97,6 +102,13 @@ def selftest():
     assert len(rows4) == 1 and rows4[0][0] == "alpha"
     rows5 = load("\nitem,weight\n\nalpha,10\n\nbeta,4\n\n")
     assert rows5 == [("alpha", 10.0), ("beta", 4.0)], rows5
+    for bad in ("a,-1\n", "a,nan\n", "a,inf\n"):
+        try:
+            load("item,weight\n" + bad)
+        except SystemExit:
+            pass
+        else:
+            raise AssertionError(f"accepted invalid weight: {bad!r}")
     print("PASS pareto.py selftest")
 
 def main():

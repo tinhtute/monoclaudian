@@ -38,9 +38,9 @@ General-purpose skills that the monoharness SDLC workflow does not use. Each liv
 | `prompt-leverage` | Turns a raw prompt into an execution-ready instruction set for an agent |
 | `create-skill` | Creates or updates skills with progressive disclosure and lean context |
 | `create-cli` | Designs CLI interfaces and a framework and shipping roadmap |
-| `pareto` | Ranks bugs, sources or content by weight and finds the vital few to do first (80/20) |
 | `tldraw-diagram` | Draws architecture or workflow diagrams on tldraw.com boards through the tldraw MCP, falls back to the tldraw offline app when the MCP is missing or the repo is private, and exports PNGs |
 | `turbo-mono-platform` | Scaffolds and reviews Turborepo full-stack TypeScript monorepos |
+| `pareto` | Maps a topic's signal (settled, current, emerging), who to follow, and the vital few facts, then turns them into a quick plan; also applies the 80/20 principle to triage, problem solving, and content |
 
 `evals/` is the eval set for the `write` skill: each `evals/NN-*/prompt.md` loads `skills/write` and its `graders/` score the result.
 
