@@ -1,6 +1,6 @@
 // How every arrow on this page routes, read from the geometry the canvas draws.
 //
-//   bash scripts/tl.sh exec <file>.tldraw scripts/check-connectors.js
+//   headless/render.mjs includes this report in its connectors field.
 //
 // One line per arrow:
 //   kind       arc | elbow
