@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { bypassed, COMPACT_RULES, RM, rmToTrash, findToTrash, forceToLease, saferCommand, compactInstructions, guard, guardDeny, privateUrl, rmDeny } from './rules.ts'
+import { bypassed, COMPACT_RULES, RM, rmToTrash, TRASH_F, findToTrash, forceToLease, saferCommand, compactInstructions, guard, guardDeny, privateUrl, rmDeny } from './rules.ts'
 
 test('RM matches rm as a command word', () => {
   for (const c of ['rm -rf build', 'cd x && rm a', 'sudo rm f', 'ls; rm a', 'a | xargs rm', '(rm a)', 'echo hi\nrm a', 'rm']) {
@@ -106,10 +106,38 @@ test('rmToTrash drops the rm flags that macOS trash rejects', () => {
   expect(rmToTrash('rm -- -dash')).toBe('trash -dash')
 })
 
+test('rmToTrash reaches indented, keyword-led and option-led rm', () => {
+  expect(rmToTrash('if x; then\n  rm -rf a\nfi')).toBe('if x; then\n  trash a\nfi')
+  expect(rmToTrash('for i in a b; do rm -rf $i; done')).toBe('for i in a b; do trash $i; done')
+  expect(rmToTrash('if ! rm a; then rm b; else rm c; fi')).toBe('if ! trash a; then trash b; else trash c; fi')
+  expect(rmToTrash('f() { rm a; }')).toBe('f() { trash a; }')
+  expect(rmToTrash('ls | xargs -0 rm -rf')).toBe('ls | xargs -0 trash')
+  expect(rmToTrash('ls | xargs -0 -n 1 -I {} rm {}')).toBe('ls | xargs -0 -n 1 -I {} trash {}')
+  expect(rmToTrash("ls | xargs -d ' ' -P4 rm")).toBe("ls | xargs -d ' ' -P4 trash")
+  expect(rmToTrash('sudo -n -u bob rm a')).toBe('sudo -n -u bob trash a')
+  for (const c of ['echo do rm x', 'git commit -m "then rm it"', 'ls | xargs -0 echo rm', 'ls | xargs -n 1 git rm', 'sudo -u bob ls rm'])
+    expect(rmToTrash(c)).toBe(c)
+})
+
+test('long option lists do not blow up the matcher', () => {
+  const c = `xargs ${'-n 1 -0 '.repeat(5000)}ls`
+  const t = performance.now()
+  expect(saferCommand(c)).toBe(c)
+  expect(performance.now() - t).toBeLessThan(1000)
+})
+
+test('saferCommand keeps rm -f quiet about missing files', () => {
+  for (const c of ['rm -f a', 'rm -rf a', 'rm -r --force a', 'cd x && rm -v -fr a']) expect(saferCommand(c)).toStartWith(TRASH_F)
+  expect(saferCommand('rm -rf a && b')).toBe(`${TRASH_F}trash a && b`)
+  for (const c of ['rm a', 'rm -r a-f', 'rm --interactive=never a', 'cp -f a b']) expect(saferCommand(c)).not.toContain(TRASH_F)
+})
+
 test('findToTrash rewrites find deletes only', () => {
   expect(findToTrash('find . -name __pycache__ -exec rm -rf {} +')).toBe('find . -name __pycache__ -exec trash {} +')
   expect(findToTrash('find dist -type f -delete')).toBe('find dist -type f -prune -exec trash {} +')
   expect(findToTrash('find . -name "*.log" -delete; echo done')).toBe('find . -name "*.log" -prune -exec trash {} +; echo done')
+  expect(findToTrash('for d in a; do find $d -delete; done')).toBe('for d in a; do find $d -prune -exec trash {} +; done')
+  expect(findToTrash('  find a -exec rm {} +')).toBe('  find a -exec trash {} +')
   expect(findToTrash('find . -name x -print; grep -delete y')).toBe('find . -name x -print; grep -delete y')
 })
 
