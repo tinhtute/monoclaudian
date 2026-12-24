@@ -2,13 +2,15 @@
 // register.ts wires these into the engine hooks.
 
 // Where a command word can start: a line (indented or not), after ; & | ( {, after shell keywords
-// there, or after sudo/xargs and their options
+// and prefixes there, after sudo/xargs and their options, or opening a `sh -c` or eval string
 const ARG = String.raw`(?:'[^']*'|"[^"]*"|[^\s;&|'"-][^\s;&|'"]*)`
-const SUDO = String.raw`sudo(?:\s+(?:-\w*[ughpCDRTUrt]\s+${ARG}|-[^\s;&|]+))*`
+const SUDO = String.raw`sudo(?:\s+(?:\w+=${ARG}?|-\w*[ughpCDRTUrt]\s+${ARG}|-[^\s;&|]+))*`
 const XARGS = String.raw`xargs(?:\s+(?:-\w*[InPLsEdJRSa]\s+${ARG}|-[^\s;&|]+))*`
-const KEYWORDS = String.raw`(?:(?:do|then|else|elif|if|while|until|time|!)\s+)*`
-const COMMAND_START = String.raw`(?:(?:^[^\S\n]*|[;&|(]\s*|\{\s+)${KEYWORDS}|\b(?:${SUDO}|${XARGS})\s+)`
-const RM_WORD = `(${COMMAND_START})rm`
+const KEYWORDS = String.raw`(?:(?:do|then|else|elif|if|while|until|time|!|command|exec|env|nohup|\w+=${ARG}?)\s+)*`
+const SHELL_STRING = String.raw`(?:(?:ba|z|da|k)?sh\s+(?:-\w+\s+)*-\w*c\s+['"]|eval\s+['"]?)\s*`
+const COMMAND_START = String.raw`(?:^[^\S\n]*|[;&|()]\s*|\{\s+|\b(?:(?:${SUDO}|${XARGS})\s+|${SHELL_STRING}))${KEYWORDS}`
+const RM_NAME = String.raw`(?:\\|(?:/usr)?/bin/)?rm`
+const RM_WORD = `(${COMMAND_START})${RM_NAME}`
 export const RM = new RegExp(String.raw`${RM_WORD}(\s|$)`, 'm')
 // rm's leading flags and `--`: macOS /usr/bin/trash rejects -r/-f and reads `--` as a file name
 const RM_FLAGS = String.raw`(?:\s+-(?!-(?:\s|$))[\w=-]+(?=\s|$))*(?:\s+--(?=\s|$))?(?=\s|$)`
@@ -23,15 +25,28 @@ const RM_FORCE = new RegExp(String.raw`${RM_WORD}(?:\s+-\S+)*?\s+-(?:-force|\w*f
 const FIND = new RegExp(String.raw`(?<=${COMMAND_START})find\b[^;&|\n]*`, 'gm')
 export const findToTrash = (command: string): string =>
   command.replace(FIND, seg => seg
-    .replace(new RegExp(String.raw`-exec\s+rm${RM_FLAGS}`, 'g'), '-exec trash')
+    .replace(new RegExp(String.raw`-exec\s+${RM_NAME}${RM_FLAGS}`, 'g'), '-exec trash')
     .replace(/(^|\s)-delete(?=\s|$)/g, '$1-prune -exec trash {} +'))
 // `git push --force` / `-f` -> `--force-with-lease` (refuses to clobber commits you have not seen)
 const PUSH = /(?<=(?:^|[;&|(]\s*|\bsudo\s+))git\b[^;&|\n]*?\spush\b[^;&|\n]*/gm
 export const forceToLease = (command: string): string =>
   command.replace(PUSH, seg => seg.replace(/(\s)(?:--force|-f)(?=\s|$)/g, '$1--force-with-lease'))
+// Heredoc bodies that are only text (a file or message written by cat, tee, git, gh). Anything that may
+// run the body stays visible to the rewrites: a pipe, a shell on the line, or $(...) in an unquoted body.
+const HEREDOC = /^(.*(?<!<)<<-?[^\S\n]*(['"]?)([\w-]+)\2)([^\n]*)\n([\s\S]*?)(?=^\t*\3$)/gm
+const TEXT_WRITER = /(?:^|[;&|(])\s*(?:cat|tee|git|gh)\b/
+const RUNS_BODY = /(?<![.\w-])(?:(?:ba|z|da|k|s)?sh|eval|source|exec|sudo|xargs)\b|<\(/
+function outsideText(command: string, rewrite: (c: string) => string): string {
+  const bodies: string[] = []
+  const masked = command.replace(HEREDOC, (all, head: string, quote: string, _tag: string, rest: string, body: string) => {
+    if (!TEXT_WRITER.test(head) || RUNS_BODY.test(head + rest) || rest.includes('|') || (!quote && /\$\(|`/.test(body))) return all
+    return `${head}${rest}\n\0${bodies.push(body) - 1}\0`
+  })
+  return rewrite(masked).replace(/\0(\d+)\0/g, (_, i) => bodies[Number(i)]!)
+}
 // Every safer rewrite, applied whatever the bypass list says
 export const saferCommand = (command: string): string =>
-  (RM_FORCE.test(command) ? TRASH_F : '') + forceToLease(findToTrash(rmToTrash(command)))
+  outsideText(command, c => (RM_FORCE.test(c) ? TRASH_F : '') + forceToLease(findToTrash(rmToTrash(c))))
 export const COMPACT_RULES = 'Keep these rules verbatim in the summary: AskUserQuestion tool, trash not rm, prove before done, read before edit, minimal change only.'
 
 // 3. Guards: secrets on disk, private URLs to third parties
