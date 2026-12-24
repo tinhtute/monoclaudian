@@ -1,16 +1,26 @@
 // Pure guard logic for ninja-kit: no host imports, so plain `bun test` can run it.
 // register.ts wires these into the engine hooks.
 
-// `rm` as a command word: start of line or after ; & | ( or sudo/xargs
-const RM_WORD = String.raw`(^|[;&|(]\s*|\b(?:sudo|xargs)\s+)rm`
+// Where a command word can start: a line (indented or not), after ; & | ( {, after shell keywords
+// there, or after sudo/xargs and their options
+const ARG = String.raw`(?:'[^']*'|"[^"]*"|[^\s;&|'"-][^\s;&|'"]*)`
+const SUDO = String.raw`sudo(?:\s+(?:-\w*[ughpCDRTUrt]\s+${ARG}|-[^\s;&|]+))*`
+const XARGS = String.raw`xargs(?:\s+(?:-\w*[InPLsEdJRSa]\s+${ARG}|-[^\s;&|]+))*`
+const KEYWORDS = String.raw`(?:(?:do|then|else|elif|if|while|until|time|!)\s+)*`
+const COMMAND_START = String.raw`(?:(?:^[^\S\n]*|[;&|(]\s*|\{\s+)${KEYWORDS}|\b(?:${SUDO}|${XARGS})\s+)`
+const RM_WORD = `(${COMMAND_START})rm`
 export const RM = new RegExp(String.raw`${RM_WORD}(\s|$)`, 'm')
 // rm's leading flags and `--`: macOS /usr/bin/trash rejects -r/-f and reads `--` as a file name
 const RM_FLAGS = String.raw`(?:\s+-(?!-(?:\s|$))[\w=-]+(?=\s|$))*(?:\s+--(?=\s|$))?(?=\s|$)`
 // Every `rm` command word becomes `trash`, without its flags
 export const rmToTrash = (command: string): string =>
   command.replace(new RegExp(RM_WORD + RM_FLAGS, 'gm'), '$1trash')
+// `rm -f` ignores missing files, trash fails on them. This function shadows trash for the command it
+// precedes; sudo, xargs and child shells do not see it and run the real trash.
+export const TRASH_F = 'function trash { local p; for p in "$@"; do shift; if [ -e "$p" ] || [ -L "$p" ]; then set -- "$@" "$p"; fi; done; [ $# -eq 0 ] || command trash "$@"; }\n'
+const RM_FORCE = new RegExp(String.raw`${RM_WORD}(?:\s+-\S+)*?\s+-(?:-force|\w*f\w*)(?=\s|$)`, 'm')
 // `find ... -delete` / `-exec rm [-flags] ...` -> `-exec trash ...`
-const FIND = /(?<=(?:^|[;&|(]\s*|\b(?:sudo|xargs)\s+))find\b[^;&|\n]*/gm
+const FIND = new RegExp(String.raw`(?<=${COMMAND_START})find\b[^;&|\n]*`, 'gm')
 export const findToTrash = (command: string): string =>
   command.replace(FIND, seg => seg
     .replace(new RegExp(String.raw`-exec\s+rm${RM_FLAGS}`, 'g'), '-exec trash')
@@ -20,7 +30,8 @@ const PUSH = /(?<=(?:^|[;&|(]\s*|\bsudo\s+))git\b[^;&|\n]*?\spush\b[^;&|\n]*/gm
 export const forceToLease = (command: string): string =>
   command.replace(PUSH, seg => seg.replace(/(\s)(?:--force|-f)(?=\s|$)/g, '$1--force-with-lease'))
 // Every safer rewrite, applied whatever the bypass list says
-export const saferCommand = (command: string): string => forceToLease(findToTrash(rmToTrash(command)))
+export const saferCommand = (command: string): string =>
+  (RM_FORCE.test(command) ? TRASH_F : '') + forceToLease(findToTrash(rmToTrash(command)))
 export const COMPACT_RULES = 'Keep these rules verbatim in the summary: AskUserQuestion tool, trash not rm, prove before done, read before edit, minimal change only.'
 
 // 3. Guards: secrets on disk, private URLs to third parties
