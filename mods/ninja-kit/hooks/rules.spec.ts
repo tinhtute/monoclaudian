@@ -92,13 +92,22 @@ test('bypassed matches listed projects and their subdirs only', () => {
 })
 
 test('rmToTrash rewrites every rm command word, nothing else', () => {
-  expect(rmToTrash('rm -rf dist')).toBe('trash -rf dist')
+  expect(rmToTrash('rm -rf dist')).toBe('trash dist')
   expect(rmToTrash('cd x && rm a; sudo rm b | xargs rm')).toBe('cd x && trash a; sudo trash b | xargs trash')
   expect(rmToTrash('echo rm; git rm x; npm run rmdir')).toBe('echo rm; git rm x; npm run rmdir')
 })
 
+test('rmToTrash drops the rm flags that macOS trash rejects', () => {
+  expect(rmToTrash('rm -r -f a -b')).toBe('trash a -b')
+  expect(rmToTrash('rm --recursive --interactive=never a; ls | xargs rm -f')).toBe('trash a; ls | xargs trash')
+  expect(rmToTrash('rm -f a\nrm -rf "b c"')).toBe('trash a\ntrash "b c"')
+  expect(rmToTrash('rm -rf -- a')).toBe('trash a')
+  // a file named like a flag stays, so trash fails loudly instead of doing nothing
+  expect(rmToTrash('rm -- -dash')).toBe('trash -dash')
+})
+
 test('findToTrash rewrites find deletes only', () => {
-  expect(findToTrash('find . -name __pycache__ -exec rm -rf {} +')).toBe('find . -name __pycache__ -exec trash -rf {} +')
+  expect(findToTrash('find . -name __pycache__ -exec rm -rf {} +')).toBe('find . -name __pycache__ -exec trash {} +')
   expect(findToTrash('find dist -type f -delete')).toBe('find dist -type f -prune -exec trash {} +')
   expect(findToTrash('find . -name "*.log" -delete; echo done')).toBe('find . -name "*.log" -prune -exec trash {} +; echo done')
   expect(findToTrash('find . -name x -print; grep -delete y')).toBe('find . -name x -print; grep -delete y')
