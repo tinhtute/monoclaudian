@@ -119,6 +119,31 @@ test('rmToTrash reaches indented, keyword-led and option-led rm', () => {
     expect(rmToTrash(c)).toBe(c)
 })
 
+test('rmToTrash reaches paths, prefixes, case arms and shell -c strings', () => {
+  for (const [from, to] of [
+    ['/bin/rm -rf a', 'trash a'], ['/usr/bin/rm a', 'trash a'], ['\\rm a', 'trash a'],
+    ['command rm a', 'command trash a'], ['A=1 B="x y" rm a', 'A=1 B="x y" trash a'],
+    ['sudo env A=1 rm a', 'sudo env A=1 trash a'],
+    ['case $x in a) rm b;; *) rm c;; esac', 'case $x in a) trash b;; *) trash c;; esac'],
+    ["sh -c 'rm -rf a'", "sh -c 'trash a'"], ['bash -e -lc "rm a"', 'bash -e -lc "trash a"'],
+    ["ls | xargs -I{} sh -c 'rm {}'", "ls | xargs -I{} sh -c 'trash {}'"], ['eval "rm a"', 'eval "trash a"'],
+  ]) expect(rmToTrash(from!)).toBe(to!)
+  for (const c of ['ls /bin/rm', 'echo A=1 rm', 'git commit -m "rm a"', 'command -v rm']) expect(rmToTrash(c)).toBe(c)
+  expect(findToTrash('find . -exec /bin/rm -f {} +')).toBe('find . -exec trash {} +')
+})
+
+test('saferCommand leaves text heredocs alone, but not ones a shell runs', () => {
+  for (const c of [
+    "cat > a.sh <<'EOF'\n  rm -rf dist\ngit push -f\nEOF",
+    'tee Dockerfile <<EOF\nRUN x && rm -rf /y\nEOF',
+    'git commit -m "$(cat <<\'EOF\'\nrm -rf is gone\nEOF\n)"',
+  ]) expect(saferCommand(c)).toBe(c)
+  expect(saferCommand("cat > a <<'EOF'\nrm x\nEOF\nrm y")).toBe("cat > a <<'EOF'\nrm x\nEOF\ntrash y")
+  for (const head of ["bash <<'EOF'", "cat <<'EOF' | bash", "cat > a.sh <<'EOF' && bash a.sh", "ssh h <<'EOF'"])
+    expect(saferCommand(`${head}\nrm x\nEOF`)).toBe(`${head}\ntrash x\nEOF`)
+  expect(saferCommand('cat <<EOF\n$(cd a; rm x)\nEOF')).toBe('cat <<EOF\n$(cd a; trash x)\nEOF')
+})
+
 test('long option lists do not blow up the matcher', () => {
   const c = `xargs ${'-n 1 -0 '.repeat(5000)}ls`
   const t = performance.now()
