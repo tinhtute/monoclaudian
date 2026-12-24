@@ -7,7 +7,7 @@ export { COMPACT_RULES, privateUrl } from './rules.ts'
 const PLANS = '.monows/plans/active'
 const CONTEXT = '.claude/context.md'
 
-// Projects listed in ~/.claude/guard-bypass skip the secret-file and private-URL guards
+// Projects listed in ~/.claude/guard-bypass skip the guards in section 3
 async function guardsOff($: EngineInterface): Promise<boolean> {
   const file = `${$.plugin.root.replace(/\/\.claude\/.*$/, '')}/.claude/guard-bypass`
   try {
@@ -49,7 +49,7 @@ export const register: Register = on => {
     return command === e.command ? next(e) : next({ ...e, command })
   })
 
-  // 3. Guards: secrets on disk, private URLs to third parties
+  // 3. Guards: secrets on disk, private URLs to third parties, sub-agent dispatches
   on('tool.call', async ($, e, next) => {
     const why = guard(e as unknown as { tool: string } & Record<string, unknown>)
     if (why && (await guardsOff($))) return next(e)

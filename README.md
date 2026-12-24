@@ -52,7 +52,7 @@ General-purpose skills that the monoharness SDLC workflow does not use. Each liv
 
 ## Mods
 
-`ninja-kit` holds the tool guards (`rm` → `trash`, sensitive files, private URLs to web tools), the compaction rule reminder, and an active-plan footer. Test it with `claude plugin test mods/ninja-kit`.
+`ninja-kit` holds the tool guards (`rm` → `trash`, sensitive files, private URLs to web tools, sub-agents dispatched without a role or a model), the compaction rule reminder, and an active-plan footer. Test it with `claude plugin test mods/ninja-kit`.
 
 The footer reads plans from the hardcoded path `.monows/plans/active` in the current repository. That is the zharness plan layout from [monoharness](https://github.com/tinhtute/monoharness); in a repository without that layout the footer shows nothing. The path is not configurable.
 

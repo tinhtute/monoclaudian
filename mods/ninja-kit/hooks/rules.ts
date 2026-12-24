@@ -52,7 +52,22 @@ export function privateUrl(raw: string): string | undefined {
   return undefined
 }
 
+// 4. Sub-agent dispatch (rules/swarm.md: explicit model; a harness role, not a generic agent)
+const AGENT_TOOL = /^(Agent|Task)$/
+const GENERIC_AGENT = new Set(['general-purpose', 'Explore'])
+const SWARM_RULE = 'rules/swarm.md and the work skill\'s work-swarm.md role table'
+
+function agentGuard(e: Record<string, unknown>): string | undefined {
+  const type = String(e.subagent_type ?? '') || 'general-purpose'
+  if (type === 'fork') return undefined
+  if (GENERIC_AGENT.has(type))
+    return `generic agent ${type}. Dispatch a role agent (scout, worker, engineer, verifier, architect, test-runner); web research → worker. See ${SWARM_RULE}.`
+  if (!e.model) return `${type} dispatch with no explicit \`model\`. Pass the role's model. See ${SWARM_RULE}.`
+  return undefined
+}
+
 export function guard(e: { tool: string } & Record<string, unknown>): string | undefined {
+  if (AGENT_TOOL.test(e.tool)) return agentGuard(e)
   const field = FILE_TOOLS[e.tool]
   if (field) {
     const path = String(e[field] ?? '').replace(/\\/g, '/')

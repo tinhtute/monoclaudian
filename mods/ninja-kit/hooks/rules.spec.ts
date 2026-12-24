@@ -127,3 +127,17 @@ test('saferCommand composes every rewrite and leaves harmless commands alone', (
   expect(saferCommand('rm a && find . -delete && git push -f')).toBe('trash a && find . -prune -exec trash {} + && git push --force-with-lease')
   for (const c of ['git rm x', 'echo rm', 'ls -f', 'git fetch -f', 'npm run rmdir']) expect(saferCommand(c)).toBe(c)
 })
+
+test('guard blocks Agent dispatches that break rules/swarm.md', () => {
+  expect(guard({ tool: 'Agent', subagent_type: 'worker' })).toContain('no explicit `model`')
+  expect(guard({ tool: 'Agent', model: 'sonnet' })).toContain('generic agent general-purpose')
+  expect(guard({ tool: 'Agent', subagent_type: 'general-purpose', model: 'sonnet' })).toContain('generic agent general-purpose')
+  expect(guard({ tool: 'Agent', subagent_type: 'Explore', model: 'haiku' })).toContain('generic agent Explore')
+  expect(guard({ tool: 'Task', subagent_type: 'scout' })).toContain('no explicit `model`')
+})
+
+test('guard allows role agents with a model, and forks', () => {
+  expect(guard({ tool: 'Agent', subagent_type: 'verifier', model: 'opus' })).toBeUndefined()
+  expect(guard({ tool: 'Agent', subagent_type: 'web-fetch', model: 'haiku' })).toBeUndefined()
+  expect(guard({ tool: 'Agent', subagent_type: 'fork' })).toBeUndefined()
+})
