@@ -1,6 +1,6 @@
 ---
 name: pareto
-description: Map a topic's signal: what is settled, current, and emerging; who to follow; the vital few facts; then a quick plan. Use for fast research, 80/20 triage, finding the vital few.
+description: "Map a topic's signal: what is settled, current, and emerging; who to follow; the vital few facts; then a quick plan. Use for fast research, 80/20 triage, finding the vital few."
 version: "2.0.0"
 ---
 

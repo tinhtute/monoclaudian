@@ -1,10 +1,14 @@
 import { test, expect } from 'claude-code/testing'
 
-test('blocks rm, suggests trash', async ($, on) => {
-  on('tool.call', { tool: 'Bash' }, () => ({ result: 'ran' }))
-  for (const command of ['rm -rf build', 'cd x && rm a', 'sudo rm f']) {
+test('rewrites rm to trash', async ($, on) => {
+  let seen: string | undefined
+  on('tool.call', { tool: 'Bash' }, (_$, e) => { seen = e.command; return { result: 'ran' } })
+  const cases = [['rm -rf build', 'trash -rf build'], ['cd x && rm a', 'cd x && trash a'], ['sudo rm f', 'sudo trash f']]
+  for (const [command, expected] of cases) {
+    seen = undefined
     const r = await $.tool.call({ tool: 'Bash', command })
-    expect('deny' in r && r.deny).toContain('trash')
+    expect(r).toEqual({ result: 'ran' })
+    expect(seen).toBe(expected)
   }
 })
 

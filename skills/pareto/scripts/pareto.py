@@ -12,7 +12,6 @@ measured ratio "top N% of items cover M% of weight".
 Options: `--cover 0.7` sets the target share; `--selftest` runs assertions.
 """
 import csv
-import io
 import math
 import sys
 
@@ -25,7 +24,7 @@ def load(text):
         raise SystemExit("no input rows")
     delim = "\t" if "\t" in lines[0] else ","
     if delim == ",":
-        parsed = list(csv.reader(io.StringIO(text)))
+        parsed = list(csv.reader(lines))
     else:
         parsed = [ln.split("\t") for ln in lines]
     start = 0
@@ -101,6 +100,8 @@ def selftest():
     assert m3 == 1
     rows4 = load("bug,weight\nalpha,10\n")
     assert len(rows4) == 1 and rows4[0][0] == "alpha"
+    rows5 = load("\nitem,weight\n\nalpha,10\n\nbeta,4\n\n")
+    assert rows5 == [("alpha", 10.0), ("beta", 4.0)], rows5
     for bad in ("a,-1\n", "a,nan\n", "a,inf\n"):
         try:
             load("item,weight\n" + bad)
